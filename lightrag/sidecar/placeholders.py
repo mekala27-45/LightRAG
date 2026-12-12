@@ -41,6 +41,20 @@ def caption_attr(caption: str) -> str:
     return f' caption="{xml_attr_escape(caption)}"' if caption else ""
 
 
+def single_line_html(html: str) -> str:
+    """Return ``html`` with every line break (LF, CRLF, CR) turned into a space.
+
+    A ``blocks.jsonl`` tag holds no line break: the P chunker recovers a
+    block's paragraphs with ``split("\\n")``, so an HTML table written one row
+    per line would be read as prose and cut between any two of its lines. A
+    line break is whitespace to HTML, so a space keeps the same table.
+    Applied by the writer to every adapter's HTML table, so no adapter has to
+    remember it. Accepted residue, as in the native Markdown adapter: the line
+    layout of a ``<pre>`` / ``<textarea>`` cell is lost (its text stays).
+    """
+    return html.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+
+
 def render_table_tag(table_id: str, fmt: str, body: str) -> str:
     """``<table id="tb-..." format="json|html">body</table>`` per spec §3.3.
 
@@ -50,10 +64,14 @@ def render_table_tag(table_id: str, fmt: str, body: str) -> str:
 
     A ``json`` body is passed through ``escape_json_table_body`` here, so no
     adapter can emit a cell text ``</table>`` that ends the tag early —
-    whether the body was encoded from ``rows`` or supplied verbatim.
+    whether the body was encoded from ``rows`` or supplied verbatim. An
+    ``html`` body is passed through :func:`single_line_html`, so no adapter can
+    emit a multi-line table that the P chunker would split as prose.
     """
     if fmt == "json":
         body = escape_json_table_body(body)
+    elif fmt == "html":
+        body = single_line_html(body)
     return (
         f'<table id="{xml_attr_escape(table_id)}" '
         f'format="{xml_attr_escape(fmt)}">{body}</table>'

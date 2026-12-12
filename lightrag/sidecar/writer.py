@@ -43,6 +43,7 @@ from lightrag.sidecar.placeholders import (
     render_equation_tag,
     render_table_tag,
     render_template,
+    single_line_html,
     table_body_for_rows,
 )
 from lightrag.table_markup import header_grid_to_thead_html
@@ -624,7 +625,9 @@ def _table_item_dict(
         content = table_body_for_rows(table.rows)
     else:
         fmt = "html"
-        content = table.html or ""
+        # Same single-line form as the block tag (``render_table_tag``), so
+        # tables.json and blocks.jsonl hold the same table text.
+        content = single_line_html(table.html or "")
 
     item: dict[str, Any] = {
         "id": table_id,
@@ -644,10 +647,14 @@ def _table_item_dict(
         #     an HTML table is rendered to a (span-less) ``<thead>`` as fallback.
         #   * JSON tables → a JSON 2-D array string.
         if fmt == "html":
+            # Single-line too: the P chunker splices this <thead> into every
+            # non-first slice of a split table.
             if isinstance(table.table_header, str):
-                item["table_header"] = table.table_header
+                item["table_header"] = single_line_html(table.table_header)
             else:
-                item["table_header"] = header_grid_to_thead_html(table.table_header)
+                item["table_header"] = single_line_html(
+                    header_grid_to_thead_html(table.table_header)
+                )
         elif isinstance(table.table_header, str):
             raise ValueError(
                 f"JSON table {table_id!r} has a string table_header "

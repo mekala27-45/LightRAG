@@ -204,19 +204,42 @@ def test_writer_escapes_a_verbatim_json_body_override(tmp_path: Path) -> None:
 
 
 @pytest.mark.offline
-def test_writer_leaves_an_html_table_body_untouched(tmp_path: Path) -> None:
-    html_body = "<tr><td>a</td><td>&lt;/table&gt;</td></tr>"
+@pytest.mark.parametrize(
+    "newline", ["", "\n", "\r\n", "\r"], ids=["one-line", "lf", "crlf", "cr"]
+)
+@pytest.mark.parametrize("override", [True, False], ids=["body-override", "html"])
+def test_writer_writes_an_html_table_body_on_one_line(
+    tmp_path: Path, newline: str, override: bool
+) -> None:
+    """An HTML body is written verbatim except for its line breaks: the P
+    chunker splits a block on line breaks, so a table written one row per line
+    would be cut as prose. Every line break becomes a space in the block tag,
+    in tables.json and in the stored ``<thead>`` the chunker repeats in split
+    slices, whichever adapter built the table."""
+    thead = f"<thead>{newline}<tr><th>K</th>{newline}<th>V</th></tr>{newline}</thead>"
+    html_body = (
+        f"{thead}{newline}<tbody>{newline}"
+        f"<tr><td>a</td><td>&lt;/table&gt;</td></tr>{newline}</tbody>"
+    )
+    html = f"<table>{newline}{html_body}{newline}</table>"
     table = IRTable(
         placeholder_key="t1",
         rows=None,
-        html=f"<table>{html_body}</table>",
-        num_rows=1,
+        html=html,
+        num_rows=2,
         num_cols=2,
-        body_override=html_body,
+        table_header=thead,
+        body_override=html_body if override else None,
     )
-    content, _ = _write_single_table(tmp_path, table)
+    content, item = _write_single_table(tmp_path, table)
 
-    assert f'format="html">{html_body}</table>' in content
+    tag, _, rest = content.partition("\n")
+    assert rest == "after table"
+    assert "\r" not in tag
+    one_line = (html_body if override else html).replace(newline or "\n", " ")
+    assert tag.endswith(f'format="html">{one_line}</table>')
+    assert item["content"] == html.replace(newline or "\n", " ")
+    assert item["table_header"] == thead.replace(newline or "\n", " ")
 
 
 @pytest.mark.offline
